@@ -22,8 +22,8 @@ drag the app to Applications.
 
 Phases 1–3 of the PRD roadmap are built: replay to report (brief 001, released in 0.1.0),
 recording and cued protocols (briefs 004, 005), and closed-loop evaluation with live
-feedback (brief 006), all released in 0.2.0 with agent control (brief 008). The owner reports the app tested and working
-on a real Cyton + Daisy (2026-11-27). The itemised checklist (decision #26,
+feedback (brief 006). Everything after brief 001, with agent control (brief 008), was
+released in 0.2.0. The owner reports the app tested and working on a real Cyton + Daisy (2026-11-27). The itemised checklist (decision #26,
 [`docs/hardware-checklist.md`](docs/hardware-checklist.md)) has no recorded results yet, so no
 per-item pass and no hardware latency is claimed.
 
