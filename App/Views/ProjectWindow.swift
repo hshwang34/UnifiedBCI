@@ -404,12 +404,12 @@ private struct ContentColumn: View {
                     ForEach(session.resultTree) { node in
                         if let children = node.children {
                             DisclosureGroup(isExpanded: expanded(node.id)) {
-                                ForEach(children) { ResultRow(node: $0, results: session.results).tag($0.id) }
+                                ForEach(children) { ResultRow(node: $0, results: session.results, recordingTitle: nil).tag($0.id) }
                             } label: {
-                                ResultRow(node: node, results: session.results).tag(node.id)
+                                ResultRow(node: node, results: session.results, recordingTitle: recordingTitle(node)).tag(node.id)
                             }
                         } else {
-                            ResultRow(node: node, results: session.results).tag(node.id)
+                            ResultRow(node: node, results: session.results, recordingTitle: recordingTitle(node)).tag(node.id)
                         }
                     }
                 }
@@ -425,6 +425,12 @@ extension ContentColumn {
                 set: { id in
                     if id == LiveScreenModel.rowID { session.liveShown = true } else { session.liveShown = false; session.selectedRecordingID = id }
                 })
+    }
+
+    /// An original result names its recording, so results from several recordings tell apart;
+    /// reproductions sit under their original and don't repeat it.
+    func recordingTitle(_ node: ResultNode) -> String? {
+        session.recordings.first { $0.id == node.meta.recordingID }.map { RecordingDetailModel.title(for: $0.manifest) }
     }
 
     func expanded(_ id: UUID) -> Binding<Bool> {
@@ -458,6 +464,7 @@ private struct LiveRow: View {
 private struct ResultRow: View {
     let node: ResultNode
     let results: [ResultMeta]
+    let recordingTitle: String?
 
     var body: some View {
         let when = Fmt.relativeDateTime(node.meta.createdAt)
@@ -468,8 +475,11 @@ private struct ResultRow: View {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(node.isReproduction ? "Reproduction" : node.diverged ? "Differs from original" : when).lineLimit(1)
-                Text(node.isReproduction || node.diverged ? when : "Seed \(node.meta.seed)")
+                let original = !node.isReproduction && !node.diverged
+                // Two lines for a recording's name, so a Demo's date-time title isn't cut off.
+                Text(node.isReproduction ? "Reproduction" : node.diverged ? "Differs from original" : recordingTitle ?? when)
+                    .lineLimit(original && recordingTitle != nil ? 2 : 1)
+                Text(!original ? when : recordingTitle == nil ? "Seed \(node.meta.seed)" : "\(when) · Seed \(node.meta.seed)")
                     .font(.caption).foregroundStyle(Theme.textSecondary).monospacedDigit().lineLimit(1)
             }
             .padding(.vertical, 2)
@@ -483,7 +493,8 @@ private struct ResultRow: View {
         let time = Fmt.relativeDateTime(node.meta.createdAt)
         if node.isReproduction { return "Reproduction of \(originalTime), run \(time)" }
         if node.diverged { return "Differs from the \(originalTime) original, run \(time)" }
-        return "Result of \(time), seed \(node.meta.seed)"
+        let result = "Result of \(time), seed \(node.meta.seed)"
+        return recordingTitle.map { "\($0). \(result)" } ?? result
     }
 
     private var originalTime: String {

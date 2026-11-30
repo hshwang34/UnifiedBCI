@@ -9,6 +9,8 @@ import Foundation
 ///     -BCIExploreExampleAt /path/new.bciproj   import the bundled example there and open it
 ///     -BCIOpenProject /path/existing.bciproj   open a project
 ///     -BCIAutoEvaluate N                       then evaluate N times with the same seed
+///     -BCIRecording S003|<uuid>                select the recording with that dataset subject or
+///                                              id before evaluating or snapshotting (showcase seed)
 ///     -BCISection results                      then select a sidebar section
 ///     -BCISnapshotDir /path/dir                render each step's windows to PNG there
 ///                                              (the app draws its own windows, so no
@@ -89,6 +91,10 @@ import Foundation
 ///     -BCIGuideShowMe YES                      with -BCIGuideGoal: after "guide", press Show me on the
 ///                                              current step; snapshots "guide-showme" mid-ring (add
 ///                                              -BCIReduceMotion YES for the static ring)
+///     -BCIAgentSnapshots YES                   with -BCIAgentControlEnabled and -BCISnapshotDir: wait for
+///                                              a real agent (bci) to work in the opened project and
+///                                              snapshot "agent-running" and "agent-prompt", then
+///                                              Settings ("agent-settings"); brief 008
 ///     The picker never opens on its own while -BCISnapshotDir or -BCIGuideGoal is set.
 @MainActor
 enum LaunchArguments {
@@ -337,6 +343,16 @@ enum LaunchArguments {
             return
         }
         guard let session = workspace.sessions[Workspace.canonical(target)] else { return }
+        // Snapshots show the project window as the key window (the Welcome window stays
+        // open behind it), so its controls draw active, as a user sees them.
+        if snapshots != nil {
+            try? await Task.sleep(for: .milliseconds(300))
+            NSApp.windows.first { $0.title == session.name }?.makeKeyAndOrderFront(nil)
+        }
+        if let pick = defaults.string(forKey: "BCIRecording"),
+           let match = session.recordings.first(where: { $0.manifest.source.subject == pick || $0.id.uuidString.caseInsensitiveCompare(pick) == .orderedSame }) {
+            session.selectedRecordingID = match.id
+        }
         // Size the project window's content (e.g. the 1100x640 minimum) before capturing.
         if let size = defaults.string(forKey: "BCIWindowSize")?.split(separator: "x").compactMap({ Double($0) }), size.count == 2 {
             try? await Task.sleep(for: .milliseconds(500))
@@ -400,7 +416,7 @@ enum LaunchArguments {
                 return
             }
         }
-        if evaluations > 0, let root = session.resultTree.first {
+        if evaluations > 0, let root = snapshotRoot(session) {
             session.section = .results
             session.selectedResultID = root.id
             await snap("result")
@@ -437,9 +453,15 @@ enum LaunchArguments {
                 // runs that wait never returned (the app itself stays responsive; brief 009).
             }
         }
+        if defaults.bool(forKey: "BCIAgentSnapshots"), snapshots != nil { await agentSnapshots(session, snap: snap) }
         if let raw = defaults.string(forKey: "BCISection"), let section = SidebarSection(rawValue: raw) {
             session.section = section
             if helpTopic != nil, snapshots != nil {
+                // Result topics need a result on screen.
+                if section == .results, session.selectedResultID == nil, let root = snapshotRoot(session) {
+                    session.selectedResultID = root.id
+                    await session.awaitSelectedResult()
+                }
                 if section == .liveTest { await session.prepareLiveSetup(operatorScreen: nil) }
                 await snap("help", settle: .seconds(2.5))
             }
@@ -448,16 +470,52 @@ enum LaunchArguments {
     }
 
     #if DEBUG
+    /// Brief 008: the agent banner while `bci` runs a job, a prompt waiting for the person, and
+    /// Settings ▸ Agent Control. The agent's calls come from outside (capture_showcase.sh).
+    private static func agentSnapshots(_ session: ProjectSession, snap: (String, Duration) async -> Void) async {
+        let activity = AgentActivity.shared
+        func wait(until ready: () -> Bool) async -> Bool {
+            let end = ContinuousClock.now + .seconds(90)
+            while !ready() {
+                guard ContinuousClock.now < end else { return false }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            return true
+        }
+        session.section = .results
+        if await wait(until: { activity.running[session.url] != nil }) { await snap("agent-running", .milliseconds(400)) }
+        if await wait(until: { activity.prompts(for: session.url).contains(where: \.asks) }) { await snap("agent-prompt", .seconds(1)) }
+        // Nobody answers in a capture: the request is declined, as a person could.
+        for prompt in activity.prompts(for: session.url) where prompt.asks { activity.answer(prompt.id, false) }
+        if let menu = NSApp.mainMenu?.items.first?.submenu,
+           let item = menu.items.firstIndex(where: { $0.keyEquivalent == "," }) {
+            menu.performActionForItem(at: item)
+            await snap("agent-settings", .seconds(1.5))
+        }
+    }
+
+    /// The result to show: the first original of the selected recording when -BCIRecording
+    /// picked one, otherwise the first original.
+    private static func snapshotRoot(_ session: ProjectSession) -> ResultNode? {
+        guard UserDefaults.standard.string(forKey: "BCIRecording") != nil, let id = session.selectedRecordingID else { return session.resultTree.first }
+        return session.resultTree.first { $0.meta.recordingID == id } ?? session.resultTree.first
+    }
+
     /// Brief 006 PR 5: freeze the first result, then replay its recording through the model.
     private static func freezeAndReplay(_ session: ProjectSession, snap: (String, Duration) async -> Void) async {
-        guard let root = session.resultTree.first else { return }
+        guard let root = snapshotRoot(session) else { return }
         session.section = .results
         session.selectedResultID = root.id
         await session.awaitSelectedResult()
         guard let stored = session.selectedResult else { return }
         session.showFreeze(stored)
         await snap("freeze-sheet", .seconds(1.5))
-        guard let model = await session.freeze() else { return await snap("freeze-refused", .seconds(1)) }
+        guard let model = await session.freeze() else {
+            await snap("freeze-refused", .seconds(1))
+            // Close the sheet, or -BCIQuitWhenDone waits behind it forever.
+            session.frozen.sheetClosed()
+            return
+        }
         try? await Task.sleep(for: .seconds(1))          // the sheet finishes closing first
         session.section = .pipelines
         session.frozen.selectedModelID = model.modelID

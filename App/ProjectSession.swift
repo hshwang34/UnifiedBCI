@@ -504,10 +504,13 @@ final class ProjectSession: Identifiable {
                     protocols[id] = known.first { $0.protocolID == plan.protocolID }
                 }
             }
+            // Oldest first by creation, like Results; the store's order (by id) means nothing
+            // to a user. The id breaks ties (imports converted in the same instant).
+            handles.sort { ($0.manifest.createdAt, $0.id.uuidString) < ($1.manifest.createdAt, $1.id.uuidString) }
             recordings = handles
             eventsByRecording = events
             recordingProtocols = protocols
-            if selectedRecordingID == nil || !ids.contains(selectedRecordingID!) { selectedRecordingID = ids.first }
+            if selectedRecordingID == nil || !ids.contains(selectedRecordingID!) { selectedRecordingID = handles.first?.id }
             try await reloadResults()
             await frozen.reload()
             loadError = nil
