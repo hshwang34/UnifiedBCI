@@ -1,6 +1,6 @@
 # 006 — Frozen model, replay parity, and live feedback
 
-**Status:** shipped (code) — awaiting PM hardware checklist · **Owner:** PM · **PR:** #40, #42, #43, #44, #45, #46, #47, #48, #49, #50, #51 · **Updated:** 2026-11-21
+**Status:** shipped (code) — reported working on the real Cyton + Daisy by the PM (2026-11-27); itemised checklist results not recorded · **Owner:** PM · **PR:** #40, #42, #43, #44, #45, #46, #47, #48, #49, #50, #51 · **Updated:** 2026-11-21
 
 ## Problem
 The app can evaluate a recording offline and stores the fitted arrays of every evaluation
@@ -259,6 +259,7 @@ Tests
 - Two worker processes plus acquisition on a 16 GB Mac; evaluation is paused during live runs.
 
 ## Appendix — hand-run checklist on the real Cyton+Daisy (PM, decision #26)
+Run it in the bench order in [`docs/hardware-checklist.md`](../../hardware-checklist.md), which merges briefs 004–006 and adds the newer checks; record results here.
 Needs briefs 004 and 005 checklists passed. Record date, Mac, app commit, firmware, model used.
 
 | # | Step | Pass when |

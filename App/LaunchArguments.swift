@@ -33,6 +33,7 @@ import Foundation
 ///     -BCIFailingWorker YES                    use a worker that dies before it is ready, to
 ///                                              show the "analysis unavailable" banner
 ///     -BCIWindowSize 1100x640                  content size of the project window for snapshots
+///     -BCIWindowOnPrimary YES                  centre every project window (also agent-opened) on the primary display
 ///     -BCIResetFirstRun YES                    show the intro as on a first launch (brief 003)
 ///     -BCIIntroStep N                          start the intro at step N (0-based; implies the intro)
 ///     -BCIIntroTour YES                        with -BCISnapshotDir: snapshot every intro step
@@ -40,6 +41,8 @@ import Foundation
 ///     -BCIReduceTransparency YES               force the frosted, solid head dome
 ///     -BCIMontageView top|left|right|front     the montage head's initial view
 ///     -BCIFrameLog /path/file.txt              append intro frame-interval stats there
+///     -BCIShowAgentCard YES                    show the welcome screen's agent-control card (brief 008)
+///     -BCIAgentControlEnabled YES              turn agent control on for this launch (brief 008, Debug only)
 ///     -BCIOffscreenSnapshotDir /path/dir       render intro steps and montage presets with
 ///                                              ImageRenderer (works with the display asleep)
 ///     -BCIConnectSheet YES                     open the Connect sheet in the opened project
@@ -60,6 +63,8 @@ import Foundation
 ///                                              class, 3 runs, the minimum Evaluate accepts) on that
 ///                                              stream; snapshots "run-instructions", "run-cue" (the
 ///                                              operator panel and the participant window mid-run),
+///                                              "run-rest", "run-paused" (paused in a rest),
+///                                              "run-fixation", participant-<card>.png (offscreen),
 ///                                              "run-summary", then evaluates the recording:
 ///                                              "run-evaluated"
 ///     -BCILiveTest N                           with -BCIConnectSource: a live run of N trials per class
@@ -86,6 +91,10 @@ import Foundation
 ///     -BCIGuideShowMe YES                      with -BCIGuideGoal: after "guide", press Show me on the
 ///                                              current step; snapshots "guide-showme" mid-ring (add
 ///                                              -BCIReduceMotion YES for the static ring)
+///     -BCIAgentSnapshots YES                   with -BCIAgentControlEnabled and -BCISnapshotDir: wait for
+///                                              a real agent (bci) to work in the opened project and
+///                                              snapshot "agent-running" and "agent-prompt", then
+///                                              Settings ("agent-settings"); brief 008
 ///     The picker never opens on its own while -BCISnapshotDir or -BCIGuideGoal is set.
 @MainActor
 enum LaunchArguments {
@@ -115,6 +124,15 @@ enum LaunchArguments {
     static var resetFirstRun: Bool {
         #if DEBUG
         return UserDefaults.standard.bool(forKey: "BCIResetFirstRun")
+        #else
+        return false
+        #endif
+    }
+
+    /// `-BCIShowAgentCard YES`: the welcome screen's one-time agent card (brief 008 snapshots).
+    static var showAgentCard: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "BCIShowAgentCard")
         #else
         return false
         #endif
@@ -242,10 +260,39 @@ enum LaunchArguments {
         #endif
     }
 
+    #if DEBUG
+    /// -BCIWindowOnPrimary YES (screen recordings): every project window, including ones a
+    /// coding agent opens later, is sized (-BCIWindowSize) and centred on the primary display
+    /// once, whichever display has focus, so every take is framed the same way.
+    private static var placed = Set<ObjectIdentifier>()
+    private static var placer: Timer?
+    private static func placeProjectWindowsIfAsked(_ workspace: Workspace) {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: "BCIWindowOnPrimary"), placer == nil else { return }
+        let size = defaults.string(forKey: "BCIWindowSize")?.split(separator: "x").compactMap { Double($0) }
+        let timer = Timer(timeInterval: 0.25, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                guard let screen = NSScreen.screens.first else { return }
+                let names = Set(workspace.sessions.values.map(\.name))
+                for window in NSApp.windows where window.isVisible && names.contains(window.title) && !placed.contains(ObjectIdentifier(window)) {
+                    placed.insert(ObjectIdentifier(window))
+                    if let size, size.count == 2 { window.setContentSize(NSSize(width: size[0], height: size[1])) }
+                    let v = screen.visibleFrame, f = window.frame
+                    window.setFrameOrigin(NSPoint(x: (v.midX - f.width / 2).rounded(), y: (v.midY - f.height / 2).rounded()))
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        placer = timer
+    }
+    #endif
+
     static func runOnce(_ workspace: Workspace) async {
         #if DEBUG
         guard !done else { return }
         done = true
+        HitTestStress.startIfAsked()          // brief 009: -BCIHitTestStress YES
+        placeProjectWindowsIfAsked(workspace)
         let defaults = UserDefaults.standard
         let snapshots = defaults.string(forKey: "BCISnapshotDir").map { URL(fileURLWithPath: $0, isDirectory: true) }
         func snap(_ name: String, settle: Duration = .seconds(1.5)) async {
@@ -257,10 +304,9 @@ enum LaunchArguments {
             // From a run-loop perform, not a main-queue block: `.terminateLater` spins a nested
             // run loop, and a busy (serial) main queue would starve the shutdown Task.
             if defaults.bool(forKey: "BCIQuitWhenDone") {
-                // AppKit drops a quit while any window has a sheet attached (a refused freeze,
-                // the goal picker), so the run would never end: close them first.
+                // As ⌘Q does: an open sheet would make AppKit refuse to quit (brief 009).
                 workspace.dismissSheetsForQuit()
-                NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
+                NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0.3)
             }
         }
         if let dir = defaults.string(forKey: "BCIOffscreenSnapshotDir") {
@@ -403,9 +449,11 @@ enum LaunchArguments {
             if defaults.bool(forKey: "BCIGuideShowMe"), let step = session.guideProgress?.current?.step {
                 session.showGuideTarget(step)
                 await snap("guide-showme", settle: .milliseconds(1300))
-                await session.spotlight.awaitHighlight()
+                // No wait for the ring to end: the snapshot is taken, and in background Debug
+                // runs that wait never returned (the app itself stays responsive; brief 009).
             }
         }
+        if defaults.bool(forKey: "BCIAgentSnapshots"), snapshots != nil { await agentSnapshots(session, snap: snap) }
         if let raw = defaults.string(forKey: "BCISection"), let section = SidebarSection(rawValue: raw) {
             session.section = section
             if helpTopic != nil, snapshots != nil {
@@ -422,7 +470,30 @@ enum LaunchArguments {
     }
 
     #if DEBUG
-    /// Brief 006 PR 5: freeze the first result, then replay its recording through the model.
+    /// Brief 008: the agent banner while `bci` runs a job, a prompt waiting for the person, and
+    /// Settings ▸ Agent Control. The agent's calls come from outside (capture_showcase.sh).
+    private static func agentSnapshots(_ session: ProjectSession, snap: (String, Duration) async -> Void) async {
+        let activity = AgentActivity.shared
+        func wait(until ready: () -> Bool) async -> Bool {
+            let end = ContinuousClock.now + .seconds(90)
+            while !ready() {
+                guard ContinuousClock.now < end else { return false }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            return true
+        }
+        session.section = .results
+        if await wait(until: { activity.running[session.url] != nil }) { await snap("agent-running", .milliseconds(400)) }
+        if await wait(until: { activity.prompts(for: session.url).contains(where: \.asks) }) { await snap("agent-prompt", .seconds(1)) }
+        // Nobody answers in a capture: the request is declined, as a person could.
+        for prompt in activity.prompts(for: session.url) where prompt.asks { activity.answer(prompt.id, false) }
+        if let menu = NSApp.mainMenu?.items.first?.submenu,
+           let item = menu.items.firstIndex(where: { $0.keyEquivalent == "," }) {
+            menu.performActionForItem(at: item)
+            await snap("agent-settings", .seconds(1.5))
+        }
+    }
+
     /// The result to show: the first original of the selected recording when -BCIRecording
     /// picked one, otherwise the first original.
     private static func snapshotRoot(_ session: ProjectSession) -> ResultNode? {
@@ -430,6 +501,7 @@ enum LaunchArguments {
         return session.resultTree.first { $0.meta.recordingID == id } ?? session.resultTree.first
     }
 
+    /// Brief 006 PR 5: freeze the first result, then replay its recording through the model.
     private static func freezeAndReplay(_ session: ProjectSession, snap: (String, Duration) async -> Void) async {
         guard let root = snapshotRoot(session) else { return }
         session.section = .results
@@ -534,11 +606,18 @@ enum LaunchArguments {
         if model.declaredMap != nil { model.confirmMap() } else { model.recordWithoutPositions() }
         await model.perform(.startPreview)               // the sheet hands over to the screen
         await snap("live-preview", .seconds(12))         // the 10 s window is full
+        if UserDefaults.standard.bool(forKey: "BCILayoutDump") { dumpLayout(session) }
         let liveTrials = UserDefaults.standard.integer(forKey: "BCILiveTest")
         if liveTrials > 0 { return await liveTest(session, trialsPerClass: liveTrials, snap: snap) }
         let trials = UserDefaults.standard.integer(forKey: "BCIStartRun")
         if trials > 0 { return await protocolRun(session, trialsPerClass: trials, snap: snap) }
         guard recordSeconds > 0 else { return }
+        // Without -BCISnapshotDir the snap above doesn't wait: let the stream come up first,
+        // or Record is pressed before the preview runs and nothing is recorded (brief 009).
+        let streamDeadline = ContinuousClock.now + .seconds(15)
+        while model.state != .streaming || model.recordDisabledReason != nil, ContinuousClock.now < streamDeadline {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         await model.perform(.record)
         guard model.isRecording else { return await snap("live-record-refused", .seconds(1)) }
         let shown = min(recordSeconds, 6)
@@ -582,6 +661,10 @@ enum LaunchArguments {
         await snap("run-start-sheet", .seconds(1))
         session.startRuns(form)
         guard let runs = session.runs else { return await snap("run-refused", .seconds(1)) }
+        if let dir = UserDefaults.standard.string(forKey: "BCISnapshotDir") {
+            OffscreenSnapshots.participantCards(runs.setup.protocolRecord, runsPerSession: runs.setup.runsPerSession,
+                                                into: URL(fileURLWithPath: dir, isDirectory: true))
+        }
         for run in 0..<runs.setup.runsPerSession {
             if run > 0 { runs.startNextRun() }
             if run == 0 { await snap("run-instructions", .seconds(1.5)) } else { try? await Task.sleep(for: .seconds(1)) }
@@ -589,6 +672,17 @@ enum LaunchArguments {
             if run == 0 {
                 while runs.status?.phase != .cue, runs.isRunActive { try? await Task.sleep(for: .milliseconds(20)) }
                 await snap("run-cue", .milliseconds(600))
+                // Brief 010: the rest, an operator pause (in the rest, so no trial is aborted)
+                // with its card, then the next fixation.
+                while runs.status?.phase != .rest, runs.isRunActive { try? await Task.sleep(for: .milliseconds(10)) }
+                await snap("run-rest", .milliseconds(100))
+                if runs.status?.phase == .rest {
+                    runs.pause()
+                    await snap("run-paused", .seconds(1.2))
+                    runs.resume()
+                }
+                while runs.status?.phase != .fixation, runs.isRunActive { try? await Task.sleep(for: .milliseconds(10)) }
+                await snap("run-fixation", .milliseconds(300))
             }
             await runs.awaitRun()
             if run == 0 { await snap("run-summary", .seconds(3)) }
@@ -673,6 +767,23 @@ enum LaunchArguments {
             await snap("live-result", .seconds(2.5))
             window.setFrame(frame, display: true)
         }
+    }
+
+    /// Debug `-BCILayoutDump YES` (brief 009): the project window's geometry, to the
+    /// diagnostics log: window, content view, and every split view and its items.
+    private static func dumpLayout(_ session: ProjectSession) {
+        guard let window = NSApp.windows.first(where: { $0.title == session.name }), let content = window.contentView else { return }
+        func r(_ f: NSRect) -> String { "\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))" }
+        AppLog.info(.ui, "layout_window", ["frame": r(window.frame), "contentLayout": r(window.contentLayoutRect),
+                                            "contentView": r(content.frame), "fitting": "\(Int(content.fittingSize.width))x\(Int(content.fittingSize.height))"])
+        func walk(_ v: NSView, depth: Int) {
+            if let split = v as? NSSplitView {
+                AppLog.info(.ui, "layout_split", ["depth": "\(depth)", "frame": r(split.frame), "vertical": "\(split.isVertical)",
+                                                   "items": split.arrangedSubviews.map { "\(r($0.frame)) fit=\(Int($0.fittingSize.height))" }.joined(separator: " | ")])
+            }
+            for sub in v.subviews where depth < 14 { walk(sub, depth: depth + 1) }
+        }
+        walk(content, depth: 0)
     }
 
     /// Start run…'s form for a new version of `draft` (created here), seed fixed.

@@ -1,6 +1,6 @@
 # 004 — Live acquisition: connect Cyton+Daisy and record durably
 
-**Status:** shipped (code) — awaiting PM hardware checklist · **Owner:** PM · **PR:** #20, #21, #22, #23, #24, #25, #26, #27, #28, #29, #30 · **Updated:** 2026-11-20
+**Status:** shipped (code) — reported working on the real Cyton + Daisy by the PM (2026-11-27); itemised checklist results not recorded · **Owner:** PM · **PR:** #20, #21, #22, #23, #24, #25, #26, #27, #28, #29, #30 · **Updated:** 2026-11-20
 
 ## Problem
 Everything the app does today starts from a recording someone else made. The welcome
@@ -275,6 +275,7 @@ closes the segment (`stopped`) before exit.
   assertion covers idle sleep only, not lid close.
 
 ## Appendix — hand-run checklist on the real Cyton+Daisy (PM, decision #26)
+Run it in the bench order in [`docs/hardware-checklist.md`](../../hardware-checklist.md), which merges briefs 004–006 and adds the newer checks; record results here.
 Record for each run: date, Mac model + macOS, app commit, firmware string, dongle port name,
 pass/fail per item, and anything odd. The brief is "shipped" only after a passing run.
 

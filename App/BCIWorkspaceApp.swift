@@ -22,6 +22,10 @@ struct BCIWorkspaceApp: App {
         .windowBackgroundDragBehavior(.enabled)
         .windowResizability(.contentSize)
         .defaultPosition(.center)
+        // Brief 009: never restored from saved state. A launch after a force-quit (or after
+        // the Welcome window was closed) otherwise came up with no window at all; decision #7
+        // says the Welcome window is what a launch shows.
+        .restorationBehavior(.disabled)
         .keyboardShortcut("0", modifiers: [.command, .shift])
         .commands { WorkspaceCommands(workspace: appDelegate.workspace) }
 
@@ -33,6 +37,11 @@ struct BCIWorkspaceApp: App {
         // A relaunch shows the Welcome window only; projects open when the user opens them.
         .restorationBehavior(.disabled)
         .commandsRemoved()
+
+        // Brief 008: Settings ▸ Agent Control (⌘,).
+        Settings {
+            AgentControlSettingsView()
+        }
 
         #if DEBUG
         // Phase-0 feasibility checks: developer tooling, not in Release builds.
@@ -55,18 +64,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.init(workspace: Workspace(recents: SystemRecentDocuments(), launch: LaunchArguments.workerLaunch(default: WorkerLaunch.locate())))
     }
 
+    /// Brief 008: the local control server for coding agents (off unless the person turns it on).
+    private(set) lazy var agentControl = AgentControl(workspace: workspace)
+
     init(workspace: Workspace) {
         self.workspace = workspace
+        // Brief 009 / decision #7: a launch shows the Welcome window and nothing else. macOS's
+        // saved window state (written after a crash or force-quit) made later launches come up
+        // with no window at all, so it is ignored. Registration domain: a user can still override.
+        UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
         super.init()
     }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Never under XCTest: tests drive the router directly.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        agentControl.start()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        AppLog.notice(.app, "terminate", ["openProjects": String(workspace.sessions.count)])
+        DiagnosticsLog.shared.flush()
+        agentControl.stop()
+    }
+
+    /// Quit from the Dock, logout, shutdown or a script arrives as the quit Apple Event, which
+    /// macOS refuses while a sheet is open (brief 009: "Show me" can leave the Connect sheet
+    /// up). It takes the same path as ⌘Q: close sheets, then quit.
+    @objc func handleQuitEvent(_ event: NSAppleEventDescriptor, withReply reply: NSAppleEventDescriptor) {
+        workspace.dismissSheetsForQuit()
+        NSApp.terminate(nil)
+    }
+
     func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleQuitEvent(_:withReply:)),
+                                                     forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEQuitApplication))
+        // Brief 009: opens this launch's diagnostics file (and prunes old ones) first.
+        AppLog.notice(.app, "launch", ["version": ControlServer.appVersion, "pid": String(getpid()),
+                                       "agentControl": ControlSettings.standard.enabled ? "on" : "off"])
         LaunchArguments.applyAppearance()
         HeadGlassWarmUp.start()
         // Lead default 6, decided before the Welcome window's first frame (no welcome-then-
         // intro flash). The flag is set when the window appears (Workspace.welcomeAppeared).
         workspace.presentIntroIfFirstRun(FirstRun(defaults: .standard), reset: LaunchArguments.resetFirstRun,
                                          introStep: LaunchArguments.introStep)
+        if LaunchArguments.showAgentCard { workspace.showsAgentCard = true }
     }
 
     /// Closing the last project window leaves the app running; Welcome stays reachable.
@@ -81,9 +123,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Finder double-click / "Open With" on a `.bciproj`: through `Workspace.open`, so the
     /// one-window-per-project rule and recents apply exactly as for Open….
     func application(_ application: NSApplication, open urls: [URL]) {
+        // `bciworkspace://enable-control` (`bci enable`, brief 008) is not a document.
+        let control = urls.filter { $0.scheme == ControlProtocol.urlScheme }
+        for url in control { agentControl.handle(url: url) }
+        let documents = urls.filter { $0.isFileURL }
+        guard !documents.isEmpty else { return }
         // A first launch by "Open With" skips the intro this launch (flag left unset).
         workspace.openingDocuments()
-        Task { await route(urls) }
+        Task { await route(documents) }
     }
 
     func route(_ urls: [URL]) async {
@@ -178,6 +225,9 @@ struct WorkspaceCommands: Commands {
                 .disabled(session == nil || session?.isSheetUp == true || workspace.welcomeFlow.isIntro)
             Button(GuideCopy.menuShowGuide) { session?.showGuide() }
                 .disabled(session == nil || session?.showsGuideCard == true)
+            Divider()
+            // Brief 009 / decision #56: a folder for a bug report; never EEG data.
+            Button(DiagnosticsCopy.menuExport) { workspace.exportDiagnosticsPanel() }
         }
         #if DEBUG
         CommandMenu("Debug") {

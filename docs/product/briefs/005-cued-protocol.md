@@ -1,6 +1,6 @@
 # 005 — Cued motor-imagery protocol
 
-**Status:** shipped (code) — awaiting PM hardware checklist · **Owner:** PM · **PR:** #33, #34, #35, #36, #37, #38, #39, #41 · **Updated:** 2026-11-20
+**Status:** shipped (code) — reported working on the real Cyton + Daisy by the PM (2026-11-27); itemised checklist results not recorded · **Owner:** PM · **PR:** #33, #34, #35, #36, #37, #38, #39, #41 · **Updated:** 2026-11-20
 
 ## Problem
 After brief 004 a user can record a stream, but a stream without labelled trials can't be
@@ -244,6 +244,7 @@ one-line caveat above.
   a mixed recording is visible.
 
 ## Appendix — hand-run checklist on the real Cyton+Daisy (PM, decision #26)
+Run it in the bench order in [`docs/hardware-checklist.md`](../../hardware-checklist.md), which merges briefs 004–006 and adds the newer checks; record results here.
 Needs brief 004's checklist passed first. Record date, Mac, displays, app commit, firmware.
 
 | # | Step | Pass when |

@@ -24,8 +24,9 @@ APP="$BUNDLE/Contents/MacOS/BCIWorkspace"
 # Captures happen "on" Wednesday 24 June 2026 (see seed_showcase.sh); anything a capture
 # itself creates (a reproduction, a Demo recording) is dated that day.
 CLOCK="$ROOT/build/showcase/libshowcase_clock.dylib"
+AGENT_DIR=""
 launch() { local log=$1; shift; echo "open $*" > "$log"
-  open -W -n -a "$BUNDLE" --env SHOWCASE_NOW=2026-06-24T10:30:00-07:00 --env DYLD_INSERT_LIBRARIES="$CLOCK" --args "$@"; }
+  open -W -n -a "$BUNDLE" --env SHOWCASE_NOW=2026-06-24T10:30:00-07:00 --env DYLD_INSERT_LIBRARIES="$CLOCK" ${AGENT_DIR:+--env BCI_CONTROL_DIR="$AGENT_DIR/control"} --args "$@"; }
 SIZE=1440x900
 [[ -d "$SEED" ]] || { echo "run scripts/seed_showcase.sh first" >&2; exit 1; }
 [[ -x "$APP" ]] || { echo "Debug app missing; run scripts/seed_showcase.sh first" >&2; exit 1; }
@@ -79,10 +80,37 @@ on record     && capture record light -BCIConnectSource demo -BCILiveRecordSecon
 on run        && capture run light -BCIConnectSource demo -BCIStartRun 3
 on livetest   && capture livetest light -BCIConnectSource demo -BCILiveTest 3
 
+# Agent control (brief 008). A real `bci` drives the app: an evaluation, then a request the
+# person must answer. The control directory is isolated (and short: a socket path has a
+# length limit), so saved settings and a normal launch's socket are never touched.
+agent_capture() {
+  local group=$1 look=$2 copy="$WORK/$1/Larkspur-fist-imagery.bciproj" rec
+  AGENT_DIR="$(mktemp -d /tmp/bci-showcase-XXXXXX)"
+  rec=$(grep -l '"S002"' "$SEED"/recordings/*/recording.json | head -1)
+  [[ -n "$rec" ]] || { echo "no S002 recording in the seed" >&2; exit 1; }
+  rec=$(basename "$(dirname "$rec")")
+  (
+    export BCI_CONTROL_DIR="$AGENT_DIR/control" BCI_APP_PATH="$BUNDLE"
+    bci="$BUNDLE/Contents/Helpers/bci"
+    # The launch arguments open the project and take their own shots first.
+    for _ in $(seq 1 240); do [[ -S "$BCI_CONTROL_DIR/control.sock" ]] && break; sleep 0.25; done
+    sleep 25
+    "$bci" evaluate run --project "$copy" --recording "$rec" || true
+    "$bci" operator request --project "$copy" --message "Is the cap fitted and the participant seated?" || true
+  ) >"$CAP/$group-bci.log" 2>&1 &
+  local driver=$!
+  capture "$group" "$look" -BCIRecording S002 -BCIAgentControlEnabled YES -BCIAgentSnapshots YES
+  wait "$driver" || true
+  AGENT_DIR=""
+}
+on agent-card && bare agent-card light -BCIShowAgentCard YES -BCISnapshotDir "$CAP/agent-card"
+on agent      && agent_capture agent light
+
 # Dark-mode set
 on dark-welcome    && bare dark-welcome dark -BCISnapshotDir "$CAP/dark-welcome"
 on dark-recordings && capture dark-recordings dark -BCIRecording S002 -BCIRecordingTab quality -BCIQualityTrace YES -BCITraceStart 40
 on dark-eval       && capture dark-eval dark -BCIRecording S002 -BCIAutoEvaluate 1 -BCIFreezeAndReplay YES
 on dark-record     && capture dark-record dark -BCIConnectSource demo -BCILiveRecordSeconds 15
+on dark-agent      && agent_capture dark-agent dark
 on dark-livetest   && capture dark-livetest dark -BCIConnectSource demo -BCILiveTest 3
 echo "Raw captures in $CAP"

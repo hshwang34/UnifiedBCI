@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/readme-banner-dark.png">
+  <img alt="BCI Workspace — The whole BCI experiment. One app." src="docs/brand/readme-banner-light.png">
+</picture>
+
 # BCI Workspace
 
 A native macOS workspace for producing, inspecting, reproducing, and live-testing a BCI
@@ -17,9 +22,10 @@ drag the app to Applications.
 
 Phases 1–3 of the PRD roadmap are built: replay to report (brief 001, released in 0.1.0),
 recording and cued protocols (briefs 004, 005), and closed-loop evaluation with live
-feedback (brief 006), all on main. Every hardware brief is waiting for its hand-run
-checklist on the real Cyton + Daisy (decision #26). Until a checklist passes, nothing here
-claims the board was tested, and no hardware latency is reported.
+feedback (brief 006), all on main. The owner reports the app tested and working
+on a real Cyton + Daisy (2026-11-27). The itemised checklist (decision #26,
+[`docs/hardware-checklist.md`](docs/hardware-checklist.md)) has no recorded results yet, so no
+per-item pass and no hardware latency is claimed.
 
 ## Replay to report (brief 001, shipped)
 
@@ -68,12 +74,12 @@ deflection, mains and outlier checks that each name their rule and measured valu
 
 | Source | Status |
 |---|---|
-| OpenBCI Cyton + Daisy (USB dongle, 125 Hz radio path) | built, not yet hand-tested |
+| OpenBCI Cyton + Daisy (USB dongle, 125 Hz radio path) | built; owner reports it working on the real board, checklist results not recorded |
 | BrainFlow synthetic board | built and tested in CI (labelled "generated signal, not a device") |
 | Demo (bundled example EEG via BrainFlow's playback-file board) | built and tested in CI |
 
-The Cyton + Daisy row changes once the hand-run checklist in brief 004's appendix passes on
-the real board (decision #26).
+The Cyton + Daisy row becomes "hand-tested" once results are recorded in brief 004's appendix
+(decision #26).
 
 ## Cued protocol (brief 005, on main)
 
@@ -154,6 +160,17 @@ a Demo live run is expected to land near chance. It tests the loop, not decoding
 card shows it the same way as any other result. Live feedback on a real participant, real
 board latency against the 100 ms p95 target, and how often radio bursts trip the 250 ms
 stale rule are checked by hand in brief 006's appendix.
+
+## Agent control (brief 008, in review)
+
+Claude Code, Codex and other coding agents can drive the app end to end through `bci`, a
+command-line tool inside the app, or through `bci mcp` (an MCP server). That covers
+projects, quality, evaluation, protocols, frozen models, replay, export, acquisition, cued
+runs and live tests. Commands run in the app, so every step shows in its windows. The
+feature is off by default (Settings ▸ Agent Control). Hardware needs a separate toggle,
+and human steps always stay with the person at the Mac. Every result an agent reads
+carries attempt accounting. Setup and reference: [docs/agent-interface.md](docs/agent-interface.md);
+rules for agents: [AGENTS.md](AGENTS.md).
 
 ## Layout
 
@@ -236,3 +253,9 @@ notarized: `scripts/release.sh <version>` produces a stapled DMG in `build/relea
 
 Every BrainFlow device, graph editors, plugins, cloud accounts, clinical use, guaranteed
 motor-imagery performance. See PRD section 10.
+
+## License
+
+The code is under the [MIT License](LICENSE). The bundled example recording comes from the
+PhysioNet EEG Motor Movement/Imagery Dataset (ODC-BY); BrainFlow is MIT-licensed. Brand
+assets are in [`docs/brand/`](docs/brand/README.md).
