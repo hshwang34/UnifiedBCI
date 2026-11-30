@@ -342,6 +342,9 @@ final class Workspace {
 
     /// Before quitting: every Connect sheet goes away (AppKit won't quit past an attached
     /// sheet), and a Connect in flight is released by the shutdown that follows.
+    /// Only reached when AppKit asks to terminate. While a window has a sheet attached,
+    /// AppKit drops Quit (⌘Q, the Dock, a quit Apple Event) before asking the delegate, so
+    /// the user cancels the sheet first, as in most Mac apps (kept deliberately, 2026-11-25).
     func dismissSheetsForQuit() {
         for session in sessions.values { session.showsConnectSheet = false }
         for window in windows.values.compactMap(\.window) {

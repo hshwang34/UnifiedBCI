@@ -19,6 +19,12 @@ Usage (from `worker/`):
         --out ../App/Resources/ExampleProject/S001-motor-imagery.bciproj
     uv run python tools/convert_eegmmidb.py --raw-dir ../build/datasets/eegmmidb \
         --out ../Tests/Fixtures/tiny.bciproj --preset tiny
+
+A cohort project (one recording per subject, same 16 channels; used by
+`scripts/seed_showcase.sh` for the case-study screenshots, never bundled):
+
+    uv run python tools/convert_eegmmidb.py --raw-dir ../build/datasets/eegmmidb \
+        --out ../build/showcase/cohort.bciproj --subjects S001,S002,S003 --name "..."
 """
 
 from __future__ import annotations
@@ -53,6 +59,36 @@ EXPECTED_SHA256 = {
     "S001R08.edf": "358fb5189220725141968ae285fbe9e3f36210b834ffba71d940af308e3aca68",
     "S001R12.edf": "2b281c9b687b4c4176e83251d74743721f2d6ebd76656a972a3b9c44d9d88cd5",
 }
+# Further subjects for cohort projects (PhysioNet SHA256SUMS.txt, v1.0.0). Kept apart from
+# EXPECTED_SHA256, which describes exactly the bundled example's source files.
+COHORT_SHA256 = {
+    "S002R04.edf": "fcd37831378c411d50c223d97ffbc00949be2271d093f1d8e56bbe7c02bd1539",
+    "S002R08.edf": "02d64941f6bcd1635bc7dd187a9553331b73933e9771f4e7c59249dfc5632c5a",
+    "S002R12.edf": "a3d166b23375942a5ccf352924f7766f0ca9cfd1bac7951175e710d978f5239f",
+    "S003R04.edf": "7d0732eea963488a53153835524e55c2b68220b0a0c7c5be99e535a9f5367e7f",
+    "S003R08.edf": "0f50978bb972e693b8c758a9223a2d9fa35c7f117226391090bcc32a83ce765d",
+    "S003R12.edf": "bbf7137bfa7905724741e95359fa090439d4422c07bdba16c792acb09ebd6421",
+    "S004R04.edf": "c9ddf0294961f0b877192a2479802b9c6c88403682a17b5ad679fd6485aa6f59",
+    "S004R08.edf": "1ab5909b183413283a7ea76e35311a68a4688558f0044b9faab3987291cbdb92",
+    "S004R12.edf": "c44b7be0464d86be4d460ec66432869b7b3e8dcaa2067af02d6e772abf5c11de",
+    "S005R04.edf": "956d0857b17b040955fee9b2384f818f85bfb02248c387d9aa7930c42934ca0c",
+    "S005R08.edf": "eeed6c328ee256dd2c20d1808e05819bed4ce56b8de1c57914ded00565b6b7bc",
+    "S005R12.edf": "dfaf07c8ecc583b07363485596258e66a75fb33169496c62918c6dd0803814ce",
+    "S006R04.edf": "4bd532bb728e1f2ed2afc0a5c162830a07465b6a4a58e105d1316c6ff1921f3b",
+    "S006R08.edf": "006e55ec16590f5f5b9230ac53a2f8fd0660960fa7b4b512ff61f8f7e2f8714e",
+    "S006R12.edf": "296b5cb14549098dc55ee047cc9ff63faccf480e432b94797ff73cc7209b7353",
+}
+COHORT_SUBJECTS = ("S001", "S002", "S003", "S004", "S005", "S006")
+
+
+def runs_for(subject: str) -> tuple[str, ...]:
+    return tuple(f"{subject}{r}" for r in ("R04", "R08", "R12"))
+
+
+def expected_sha256(name: str) -> str:
+    return EXPECTED_SHA256.get(name) or COHORT_SHA256[name]
+
+
 LABELS = {"T1": "cue_left_fist", "T2": "cue_right_fist", "T0": "rest"}
 WARNING = "Public dataset, not recorded on OpenBCI Cyton+Daisy; one subject, ~22 trials per class"
 ATTRIBUTION = [
@@ -162,8 +198,8 @@ def load_run(raw_dir: Path, run_id: str, channels: list[str], max_seconds: float
     mne.set_log_level("ERROR")
     file = raw_dir / f"{run_id}.edf"
     digest = sha256_file(file)
-    if digest != EXPECTED_SHA256[file.name]:
-        raise SystemExit(f"{file}: SHA-256 {digest} does not match the expected {EXPECTED_SHA256[file.name]}; refusing to read")
+    if digest != expected_sha256(file.name):
+        raise SystemExit(f"{file}: SHA-256 {digest} does not match the expected {expected_sha256(file.name)}; refusing to read")
 
     dims = read_edf_physical_dimensions(file)
     raw = mne.io.read_raw_edf(file, preload=True)
@@ -205,15 +241,42 @@ def load_run(raw_dir: Path, run_id: str, channels: list[str], max_seconds: float
 
 
 def write_project(raw_dir: Path, out: Path, preset: Preset) -> Path:
-    runs = [load_run(raw_dir, r, preset.channels, preset.max_seconds) for r in RUNS]
     if out.exists():
         shutil.rmtree(out)
-    recording_id = uuid.uuid5(NAMESPACE, f"eegmmidb/{SUBJECT}/{'+'.join(RUNS)}/{','.join(preset.channels)}/{preset.max_seconds}")
+    (out / "recordings").mkdir(parents=True)
+    (out / "pipelines").mkdir()
+    (out / "results").mkdir()
+    write_recording(raw_dir, out, preset, SUBJECT, CONVERTED_AT)
+    dump_json(out / "project.json", {"formatVersion": FORMAT_VERSION, "name": preset.name, "created": CONVERTED_AT})
+    (out / "README.md").write_text(readme(preset), encoding="utf-8")
+    return out
+
+
+def write_cohort(raw_dir: Path, out: Path, subjects: list[str], name: str, created: str = CONVERTED_AT) -> Path:
+    """One project, one recording per subject (the example's 16 channels). Each recording's
+    `createdAt` is a fixed stamp one second after the previous, so the store lists them in
+    subject order and repeated conversions stay byte-identical."""
+    preset = PRESETS["example"]
+    if out.exists():
+        shutil.rmtree(out)
+    (out / "recordings").mkdir(parents=True)
+    (out / "pipelines").mkdir()
+    (out / "results").mkdir()
+    base = datetime.fromisoformat(created.replace("Z", "+00:00"))
+    for k, subject in enumerate(subjects):
+        write_recording(raw_dir, out, preset, subject, stamp(base + timedelta(seconds=k)))
+    dump_json(out / "project.json", {"formatVersion": FORMAT_VERSION, "name": name, "created": stamp(base)})
+    (out / "README.md").write_text(cohort_readme(name, subjects), encoding="utf-8")
+    return out
+
+
+def write_recording(raw_dir: Path, out: Path, preset: Preset, subject: str, created_at: str) -> uuid.UUID:
+    run_ids = RUNS if subject == SUBJECT else runs_for(subject)
+    runs = [load_run(raw_dir, r, preset.channels, preset.max_seconds) for r in run_ids]
+    recording_id = uuid.uuid5(NAMESPACE, f"eegmmidb/{subject}/{'+'.join(run_ids)}/{','.join(preset.channels)}/{preset.max_seconds}")
     rec_dir = out / "recordings" / str(recording_id)
     chunk_dir = rec_dir / "chunks"
     chunk_dir.mkdir(parents=True)
-    (out / "pipelines").mkdir()
-    (out / "results").mkdir()
 
     chunks: list[dict[str, Any]] = []
     segments: list[dict[str, Any]] = []
@@ -297,8 +360,8 @@ def write_project(raw_dir: Path, out: Path, preset: Preset) -> Path:
         # The dataset does not document which runs were one sitting (every EDF carries the
         # same placeholder start date), so no session is claimed: nil -> unknown-session.
         "sessionID": None,
-        "runID": "+".join(RUNS),
-        "createdAt": CONVERTED_AT,
+        "runID": "+".join(run_ids),
+        "createdAt": created_at,
         "source": {
             "kind": "public_dataset",
             "boardID": None,
@@ -309,12 +372,12 @@ def write_project(raw_dir: Path, out: Path, preset: Preset) -> Path:
             "dataset": DATASET,
             "doi": DATASET_DOI,
             "license": LICENSE,
-            "subject": SUBJECT,
-            "runs": list(RUNS),
+            "subject": subject,
+            "runs": list(run_ids),
             "warning": WARNING,
             "attribution": ATTRIBUTION,
             "derivations": derivations,
-            "sourceFiles": [{"name": r.file.name, "sha256": EXPECTED_SHA256[r.file.name]} for r in runs],
+            "sourceFiles": [{"name": r.file.name, "sha256": expected_sha256(r.file.name)} for r in runs],
         },
         "channels": [
             {"id": f"ch{i:02d}", "label": label, "kind": "eeg", "unit": "uV", "sourceRow": i}
@@ -344,9 +407,7 @@ def write_project(raw_dir: Path, out: Path, preset: Preset) -> Path:
     with (rec_dir / "events.jsonl").open("w", encoding="utf-8") as f:
         for e in events:
             f.write(json.dumps(e, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n")
-    dump_json(out / "project.json", {"formatVersion": FORMAT_VERSION, "name": preset.name, "created": CONVERTED_AT})
-    (out / "README.md").write_text(readme(preset), encoding="utf-8")
-    return out
+    return recording_id
 
 
 def readme(preset: Preset) -> str:
@@ -375,13 +436,48 @@ Converted by `worker/tools/convert_eegmmidb.py` ({CONVERTER_VERSION}).
 """
 
 
+def cohort_readme(name: str, subjects: list[str]) -> str:
+    cites = "\n".join(f"- {c['text']} doi:{c['doi']}" for c in ATTRIBUTION)
+    return f"""# {name}
+
+**Public dataset, not recorded on OpenBCI Cyton+Daisy; {len(subjects)} subjects, one recording each.**
+
+Converted from the PhysioNet EEG Motor Movement/Imagery Dataset (v1.0.0, doi:{DATASET_DOI}),
+subjects {', '.join(subjects)}, runs 4, 8 and 12 of each ("imagine opening and closing left or
+right fist"). Channels: {', '.join(EXAMPLE_CHANNELS)} at 160 Hz, microvolts. Every conversion step
+is listed in each `recording.json` under `source.derivations`.
+
+## License
+
+ODC-BY 1.0 (<https://opendatacommons.org/licenses/by/1-0/>); this converted copy carries the
+same license.
+
+## Attribution
+
+{cites}
+
+Converted by `worker/tools/convert_eegmmidb.py` ({CONVERTER_VERSION}).
+"""
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--raw-dir", type=Path, required=True, help="directory with S001R04/08/12.edf")
     ap.add_argument("--out", type=Path, required=True, help="output .bciproj directory (replaced)")
     ap.add_argument("--preset", choices=sorted(PRESETS), default="example")
+    ap.add_argument("--subjects", help="comma-separated subjects for a cohort project, e.g. S001,S002")
+    ap.add_argument("--name", help="project name for a cohort project")
+    ap.add_argument("--created", default=CONVERTED_AT,
+                    help="cohort only: conversion stamp, ISO-8601 with milliseconds and Z (default: the fixed stamp)")
     args = ap.parse_args(argv)
-    out = write_project(args.raw_dir, args.out, PRESETS[args.preset])
+    if args.subjects:
+        subjects = [s.strip() for s in args.subjects.split(",") if s.strip()]
+        unknown = [s for s in subjects if s not in COHORT_SUBJECTS]
+        if unknown or not args.name:
+            ap.error(f"--subjects takes {', '.join(COHORT_SUBJECTS)} and needs --name (unknown: {unknown})")
+        out = write_cohort(args.raw_dir, args.out, subjects, args.name, args.created)
+    else:
+        out = write_project(args.raw_dir, args.out, PRESETS[args.preset])
     total = sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
     print(f"wrote {out} ({total / 1e6:.2f} MB)")
     return 0

@@ -322,12 +322,12 @@ private struct ContentColumn: View {
                     ForEach(session.resultTree) { node in
                         if let children = node.children {
                             DisclosureGroup(isExpanded: expanded(node.id)) {
-                                ForEach(children) { ResultRow(node: $0, results: session.results).tag($0.id) }
+                                ForEach(children) { ResultRow(node: $0, results: session.results, recordingTitle: nil).tag($0.id) }
                             } label: {
-                                ResultRow(node: node, results: session.results).tag(node.id)
+                                ResultRow(node: node, results: session.results, recordingTitle: recordingTitle(node)).tag(node.id)
                             }
                         } else {
-                            ResultRow(node: node, results: session.results).tag(node.id)
+                            ResultRow(node: node, results: session.results, recordingTitle: recordingTitle(node)).tag(node.id)
                         }
                     }
                 }
@@ -343,6 +343,12 @@ extension ContentColumn {
                 set: { id in
                     if id == LiveScreenModel.rowID { session.liveShown = true } else { session.liveShown = false; session.selectedRecordingID = id }
                 })
+    }
+
+    /// An original result names its recording, so results from several recordings tell apart;
+    /// reproductions sit under their original and don't repeat it.
+    func recordingTitle(_ node: ResultNode) -> String? {
+        session.recordings.first { $0.id == node.meta.recordingID }.map { RecordingDetailModel.title(for: $0.manifest) }
     }
 
     func expanded(_ id: UUID) -> Binding<Bool> {
@@ -376,6 +382,7 @@ private struct LiveRow: View {
 private struct ResultRow: View {
     let node: ResultNode
     let results: [ResultMeta]
+    let recordingTitle: String?
 
     var body: some View {
         let time = ProjectSession.time(node.meta.createdAt)
@@ -386,6 +393,12 @@ private struct ResultRow: View {
             } else if node.diverged {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
                 Text("Differs").lineLimit(1)
+            } else if let recordingTitle {
+                VStack(alignment: .leading, spacing: 2) {
+                    // Two lines, so a Demo recording's date-time title isn't cut off.
+                    Text(recordingTitle).lineLimit(2)
+                    Text("Seed \(node.meta.seed)").font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                }
             } else {
                 Text("Seed \(node.meta.seed)").lineLimit(1)
             }
@@ -401,7 +414,7 @@ private struct ResultRow: View {
         let time = ProjectSession.time(node.meta.createdAt)
         if node.isReproduction { return "Reproduction of \(originalTime), run at \(time)" }
         if node.diverged { return "Differs from the \(originalTime) original, run at \(time)" }
-        return "Seed \(node.meta.seed), \(time)"
+        return [recordingTitle, "Seed \(node.meta.seed)", time].compactMap { $0 }.joined(separator: ", ")
     }
 
     private var originalTime: String {
