@@ -1,8 +1,9 @@
 # Hardware checklist: OpenBCI Cyton+Daisy
 
 This is the hand-run check on the real board that decision #26 requires before briefs 004, 005
-and 006 count as shipped. Everything the app has been tested with so far uses the synthetic
-board, the Demo source or recorded data. This checklist is where real hardware gets tested.
+and 006 count as shipped. CI and scripted runs use the synthetic board, the Demo source or
+recorded data. The owner reports the app working on the real board (2026-11-27); no per-item
+results are recorded yet. This checklist is where they go.
 
 It merges the appendix checklists from briefs 004, 005 and 006 into one bench order, and adds
 the checks that came with briefs 008–011 and decision #69. The IDs (H, P, L) are the

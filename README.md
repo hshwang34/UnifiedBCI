@@ -22,9 +22,10 @@ drag the app to Applications.
 
 Phases 1–3 of the PRD roadmap are built: replay to report (brief 001, released in 0.1.0),
 recording and cued protocols (briefs 004, 005), and closed-loop evaluation with live
-feedback (brief 006), all on main. Every hardware brief is waiting for its hand-run
-checklist on the real Cyton + Daisy (decision #26). Until a checklist passes, nothing here
-claims the board was tested, and no hardware latency is reported.
+feedback (brief 006), all on main. The owner reports the app tested and working
+on a real Cyton + Daisy (2026-11-27). The itemised checklist (decision #26,
+[`docs/hardware-checklist.md`](docs/hardware-checklist.md)) has no recorded results yet, so no
+per-item pass and no hardware latency is claimed.
 
 ## Replay to report (brief 001, shipped)
 
@@ -73,12 +74,12 @@ deflection, mains and outlier checks that each name their rule and measured valu
 
 | Source | Status |
 |---|---|
-| OpenBCI Cyton + Daisy (USB dongle, 125 Hz radio path) | built, not yet hand-tested |
+| OpenBCI Cyton + Daisy (USB dongle, 125 Hz radio path) | built; owner reports it working on the real board, checklist results not recorded |
 | BrainFlow synthetic board | built and tested in CI (labelled "generated signal, not a device") |
 | Demo (bundled example EEG via BrainFlow's playback-file board) | built and tested in CI |
 
-The Cyton + Daisy row changes once the hand-run checklist in brief 004's appendix passes on
-the real board (decision #26).
+The Cyton + Daisy row becomes "hand-tested" once results are recorded in brief 004's appendix
+(decision #26).
 
 ## Cued protocol (brief 005, on main)
 
