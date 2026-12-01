@@ -61,7 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let workspace: Workspace
 
     override convenience init() {
-        self.init(workspace: Workspace(recents: SystemRecentDocuments(), launch: LaunchArguments.workerLaunch(default: WorkerLaunch.locate())))
+        // Snapshot runs (Debug) keep their projects out of the person's recents.
+        let recents: RecentDocuments = LaunchArguments.snapshotting ? InMemoryRecentDocuments() : SystemRecentDocuments()
+        self.init(workspace: Workspace(recents: recents, launch: LaunchArguments.workerLaunch(default: WorkerLaunch.locate())))
     }
 
     /// Brief 008: the local control server for coding agents (off unless the person turns it on).

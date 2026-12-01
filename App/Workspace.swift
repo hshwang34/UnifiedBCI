@@ -376,6 +376,7 @@ final class Workspace {
     }
 
     func openPanel(then: ((ProjectSession) -> Void)? = nil) {
+        guard !LaunchArguments.snapshotting else { return }      // a modal panel would hang the run
         let panel = NSOpenPanel()
         panel.title = "Open Project"
         panel.prompt = "Open"
@@ -392,6 +393,7 @@ final class Workspace {
     }
 
     func newProjectPanel(then: ((ProjectSession) -> Void)? = nil) {
+        guard !LaunchArguments.snapshotting else { return }      // a modal panel would hang the run
         let panel = NSSavePanel()
         panel.title = "New Project"
         panel.prompt = "Create"
@@ -490,6 +492,7 @@ final class Workspace {
     }
 
     func exploreExamplePanel() {
+        guard !LaunchArguments.snapshotting else { return }      // a modal panel would hang the run
         let panel = NSSavePanel()
         panel.title = "Explore an Example"
         panel.message = "Copies the bundled public recording (PhysioNet EEGMMIDB, subject S001) into a new project. Nothing is downloaded."

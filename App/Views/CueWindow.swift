@@ -109,7 +109,7 @@ final class CueWindowController {
     // MARK: Displays
 
     static func displays(operatorScreen: NSScreen?) -> [CueDisplayInfo] {
-        NSScreen.screens.compactMap { screen in
+        (LaunchArguments.cueOnPrimary ? Array(NSScreen.screens.prefix(1)) : NSScreen.screens).compactMap { screen in
             guard let id = displayID(screen) else { return nil }
             return CueDisplayInfo(id: id, name: screen.localizedName, width: CGDisplayPixelsWide(id), height: CGDisplayPixelsHigh(id),
                                   isOperator: operatorScreen.map { displayID($0) == id } ?? (screen == NSScreen.main))
