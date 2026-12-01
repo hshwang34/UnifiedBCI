@@ -31,7 +31,7 @@ settings:
     # shipped app can never reach outside its bundle for an interpreter.
     BCI_WORKER_DEV_ROOT: ""
     # Info.plist versions; scripts/release.sh overrides both on the command line.
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
   configs:
     Debug:

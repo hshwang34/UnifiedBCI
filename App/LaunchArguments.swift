@@ -34,6 +34,7 @@ import Foundation
 ///                                              show the "analysis unavailable" banner
 ///     -BCIWindowSize 1100x640                  content size of the project window for snapshots
 ///     -BCIWindowOnPrimary YES                  centre every project window (also agent-opened) on the primary display
+///     -BCICueOnPrimary YES                     participant window on the primary display only
 ///     -BCIResetFirstRun YES                    show the intro as on a first launch (brief 003)
 ///     -BCIIntroStep N                          start the intro at step N (0-based; implies the intro)
 ///     -BCIIntroTour YES                        with -BCISnapshotDir: snapshot every intro step
@@ -177,6 +178,16 @@ enum LaunchArguments {
     static var snapshotting: Bool {
         #if DEBUG
         return UserDefaults.standard.string(forKey: "BCISnapshotDir") != nil
+        #else
+        return false
+        #endif
+    }
+
+    /// `-BCICueOnPrimary YES`: the participant window goes to the primary display, so every
+    /// capture has the same shape whatever else is connected.
+    static var cueOnPrimary: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "BCICueOnPrimary")
         #else
         return false
         #endif
@@ -483,7 +494,7 @@ enum LaunchArguments {
             return true
         }
         session.section = .results
-        if await wait(until: { activity.running[session.url] != nil }) { await snap("agent-running", .milliseconds(400)) }
+        if await wait(until: { activity.running[session.url] != nil }) { await snap("agent-running", .milliseconds(650)) }
         if await wait(until: { activity.prompts(for: session.url).contains(where: \.asks) }) { await snap("agent-prompt", .seconds(1)) }
         // Nobody answers in a capture: the request is declined, as a person could.
         for prompt in activity.prompts(for: session.url) where prompt.asks { activity.answer(prompt.id, false) }
@@ -553,7 +564,7 @@ enum LaunchArguments {
         editor.fixation = fixation
         editor.classes[1].label = label
         editor.cue = "3"
-        editor.name = base.name + " (3 s cue)"
+        if !base.name.hasSuffix(" (3 s cue)") { editor.name = base.name + " (3 s cue)" }
         await snap("protocol-editor-warning", .seconds(1))
         await session.saveProtocolEditor()
         await snap("protocols-v2", .seconds(1.5))
@@ -649,7 +660,7 @@ enum LaunchArguments {
     /// Start run…, then Evaluate on the recording they made.
     private static func protocolRun(_ session: ProjectSession, trialsPerClass: Int, snap: (String, Duration) async -> Void) async {
         var draft = ProtocolDraft.grazDefault
-        draft.name = "Snapshot run"
+        draft.name = "Short left/right session"
         draft.timing = .init(fixationMs: 1000, cueMs: 4000, restMinMs: 1000, restMaxMs: 1500)
         draft.trialsPerClass = min(max(trialsPerClass, 1), 100)
         draft.runsPerSession = RunCountModel.minimumRuns
@@ -695,7 +706,7 @@ enum LaunchArguments {
         session.showInspector = true
         await snap("run-recording", .seconds(1.5))
         await session.evaluateAndWait()
-        if let root = session.resultTree.first {
+        if let root = session.resultTree.first(where: { $0.meta.recordingID == id }) {
             session.section = .results
             session.selectedResultID = root.id
         }

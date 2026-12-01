@@ -116,7 +116,9 @@ final class ConnectController: Identifiable {
 
     func refresh() async {
         let scan = scan
-        let found = await Task.detached(priority: .userInitiated) { scan() }.value
+        // Snapshot runs (Debug) leave out this Mac's own ports (paired headphones and the like).
+        let hidden = LaunchArguments.snapshotting
+        let found = await Task.detached(priority: .userInitiated) { hidden ? [] : scan() }.value
         // A port a session is using stays selected; the session reports its own loss.
         let inUse = session != nil && !canPickSource
         if !inUse, case .serial(let p)? = selected, !found.contains(where: { $0.path == p.path }) {

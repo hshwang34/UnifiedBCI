@@ -18,15 +18,16 @@ CAP="$ROOT/build/showcase/capture"
 WORK="$ROOT/build/showcase/work"
 BUNDLE="$ROOT/build/DerivedData-showcase/Build/Products/Debug/BCIWorkspace.app"
 APP="$BUNDLE/Contents/MacOS/BCIWorkspace"
-# Launched through LaunchServices (`open`) so the app comes forward: a binary started from
-# a shell stays behind the frontmost app, and its windows and popovers draw inactive.
+# Launched in the background (`open -g`): the Mac stays usable, and keystrokes meant for
+# another app can't land here (a stray Return once opened a modal panel and hung the run).
+# showcase_active.m makes the background windows draw active.
 # (`open --stdout/--stderr` fails with -10810 here, so the app's output isn't logged.)
 # Captures happen "on" Wednesday 24 June 2026 (see seed_showcase.sh); anything a capture
 # itself creates (a reproduction, a Demo recording) is dated that day.
 CLOCK="$ROOT/build/showcase/libshowcase_clock.dylib"
 AGENT_DIR=""
 launch() { local log=$1; shift; echo "open $*" > "$log"
-  open -W -n -a "$BUNDLE" --env SHOWCASE_NOW=2026-06-24T10:30:00-07:00 --env DYLD_INSERT_LIBRARIES="$CLOCK" ${AGENT_DIR:+--env BCI_CONTROL_DIR="$AGENT_DIR/control"} --args "$@"; }
+  open -W -n -g -a "$BUNDLE" --env SHOWCASE_ACTIVE=1 --env SHOWCASE_NOW=2026-06-24T10:30:00-07:00 --env DYLD_INSERT_LIBRARIES="$CLOCK" ${AGENT_DIR:+--env BCI_CONTROL_DIR="$AGENT_DIR/control"} --args "$@"; }
 SIZE=1440x900
 [[ -d "$SEED" ]] || { echo "run scripts/seed_showcase.sh first" >&2; exit 1; }
 [[ -x "$APP" ]] || { echo "Debug app missing; run scripts/seed_showcase.sh first" >&2; exit 1; }
@@ -43,7 +44,7 @@ capture() {
   cp -R "$SEED" "$copy"
   echo "==> $group ($look)"
   launch "$CAP/$group.log" -BCIOpenProject "$copy" -BCISnapshotDir "$out" -BCIWindowSize "$SIZE" \
-    -BCIAppearance "$look" -BCIQuitWhenDone YES "$@" \
+    -BCIAppearance "$look" -BCICueOnPrimary YES -BCIQuitWhenDone YES "$@" \
     || echo "   $group exited non-zero; see $CAP/$group.log" >&2
 }
 
@@ -57,6 +58,7 @@ bare() {
     || echo "   $group exited non-zero; see $CAP/$group.log" >&2
 }
 
+clang -dynamiclib -arch arm64 -O2 -framework Foundation -o "$CLOCK" scripts/showcase/showcase_clock.c scripts/showcase/showcase_active.m
 GROUPS_WANTED=("$@")
 on() { [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && return 0; local g; for g in "${GROUPS_WANTED[@]}"; do [[ $g == "$1" ]] && return 0; done; return 1; }
 
@@ -66,7 +68,7 @@ on picker     && capture picker light -BCIGuidePicker YES
 on recordings && capture recordings light -BCIRecording S002 -BCIRecordingTab quality \
                    -BCIQualityTrace YES -BCITraceStart 40 -BCIGuideGoal train
 on montage    && capture montage light -BCIRecording S002 -BCIRecordingTab channels
-on eval       && capture eval light -BCIRecording S002 -BCIAutoEvaluate 2 -BCISnapshotProgress YES
+on eval       && capture eval light -BCIRecording S002 -BCIAutoEvaluate 1 -BCISnapshotProgress YES
 on freeze     && capture freeze light -BCIRecording S002 -BCIAutoEvaluate 1 -BCIFreezeAndReplay YES
 on banner     && capture banner light -BCIRecording S002 -BCIAutoEvaluate 1 -BCIFailingWorker YES
 on protocols  && capture protocols light -BCIProtocolEditor YES

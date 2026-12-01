@@ -38,7 +38,7 @@ if pgrep -x BCIWorkspace >/dev/null; then
 fi
 
 CLOCK="$OUT_DIR/libshowcase_clock.dylib"
-clang -dynamiclib -arch arm64 -O2 -o "$CLOCK" scripts/showcase/showcase_clock.c
+clang -dynamiclib -arch arm64 -O2 -framework Foundation -o "$CLOCK" scripts/showcase/showcase_clock.c scripts/showcase/showcase_active.m
 
 if [[ -z "${SHOWCASE_LIVE_ONLY:-}" ]]; then
   echo "==> Converting $SUBJECTS"
@@ -60,7 +60,7 @@ APP="$DERIVED/Build/Products/Debug/BCIWorkspace.app/Contents/MacOS/BCIWorkspace"
 run() {
   local label=$1 when=$2; shift 2
   echo "==> $label ($when)"
-  SHOWCASE_NOW="$when-07:00" DYLD_INSERT_LIBRARIES="$CLOCK" "$APP" -BCIOpenProject "$PROJECT" -BCIQuitWhenDone YES -BCISnapshotDir "$LOGS/snaps-$label" \
+  SHOWCASE_NOW="$when-07:00" DYLD_INSERT_LIBRARIES="$CLOCK" "$APP" -BCIOpenProject "$PROJECT" -BCICueOnPrimary YES -BCIQuitWhenDone YES -BCISnapshotDir "$LOGS/snaps-$label" \
     "$@" > "$LOGS/$label.log" 2>&1 || {
       echo "step $label failed; see $LOGS/$label.log" >&2; exit 1; }
 }
