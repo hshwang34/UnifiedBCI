@@ -14,7 +14,7 @@ Product requirements and architecture: see the PRD this repo was started from
 
 ## Download
 
-[**BCI Workspace 0.1.0**](https://github.com/hshwang34/UnifiedBCI/releases/latest): a
+[**BCI Workspace 0.2.0**](https://github.com/hshwang34/UnifiedBCI/releases/latest): a
 Developer ID-signed, notarized DMG for Apple Silicon Macs on macOS 15 or later. Open it and
 drag the app to Applications.
 
@@ -22,8 +22,8 @@ drag the app to Applications.
 
 Phases 1–3 of the PRD roadmap are built: replay to report (brief 001, released in 0.1.0),
 recording and cued protocols (briefs 004, 005), and closed-loop evaluation with live
-feedback (brief 006), all on main. The owner reports the app tested and working
-on a real Cyton + Daisy (2026-11-27). The itemised checklist (decision #26,
+feedback (brief 006). Everything after brief 001, with agent control (brief 008), was
+released in 0.2.0. The owner reports the app tested and working on a real Cyton + Daisy (2026-11-27). The itemised checklist (decision #26,
 [`docs/hardware-checklist.md`](docs/hardware-checklist.md)) has no recorded results yet, so no
 per-item pass and no hardware latency is claimed.
 
@@ -48,12 +48,12 @@ pinned Python analysis worker bundled inside the app, and a native BrainFlow bri
 in phase 0 ([docs/phase-0-results.md](docs/phase-0-results.md)); the phase-0 feasibility
 checks stay available in their own window.
 
-Also shipped since 0.1.0 (on main, in the next release): a first-run intro and a 3D
+Also in 0.2.0: a first-run intro and a 3D
 montage view of the declared electrode positions (brief 003), and a **Quality** tab on each
 recording with per-channel spectra (raw and band-passed) and flatline, clipping, large
 deflection, mains and outlier checks that each name their rule and measured value (brief 002).
 
-## Live acquisition (brief 004, on main)
+## Live acquisition (brief 004, released in 0.2.0)
 
 - **Connect hardware** on the welcome window, or **File ▸ New Recording…** (⌥⌘N) in a
   project, opens the Connect sheet. Pick the dongle's serial port, the synthetic board or the
@@ -81,7 +81,7 @@ deflection, mains and outlier checks that each name their rule and measured valu
 The Cyton + Daisy row becomes "hand-tested" once results are recorded in brief 004's appendix
 (decision #26).
 
-## Cued protocol (brief 005, on main)
+## Cued protocol (brief 005, released in 0.2.0)
 
 - **Protocols** in the project sidebar lists the project's cued protocols with their version
   and how many runs used each one. A project starts with "Left vs right hand (Graz-style)" v1:
@@ -118,7 +118,7 @@ relative to a motor-imagery window, which is why this protocol is offered and P3
 not. The Cyton + Daisy behaviour (where the marker lands on real packets, lateness with the
 board streaming, two-display setups) is checked by hand in brief 005's appendix.
 
-## Live feedback (brief 006, on main)
+## Live feedback (brief 006, released in 0.2.0)
 
 - **Freeze for live use…** on a result turns the evaluation's own fit (the one whose held-out
   score is on screen, decision #38) into a frozen model. The sheet lists the channels, rate,
@@ -161,7 +161,7 @@ card shows it the same way as any other result. Live feedback on a real particip
 board latency against the 100 ms p95 target, and how often radio bursts trip the 250 ms
 stale rule are checked by hand in brief 006's appendix.
 
-## Agent control (brief 008, in review)
+## Agent control (brief 008, released in 0.2.0)
 
 Claude Code, Codex and other coding agents can drive the app end to end through `bci`, a
 command-line tool inside the app, or through `bci mcp` (an MCP server). That covers
